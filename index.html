@@ -1,0 +1,114 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e5e9f0"><title>复写日记｜REWRITTEN DIARY · 设定集</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;color:#14171e;background:#e9ecf2;font:15px system-ui,"Microsoft YaHei",sans-serif}
+button{cursor:pointer;color:inherit;font:inherit;border:0;background:none;touch-action:manipulation}button:focus-visible{outline:2px solid #175cff;outline-offset:3px}
+canvas,main,#opening{position:fixed;inset:0;width:100%;height:100%}
+main button{position:absolute;color:transparent;font-size:0;padding:0}main button:active{background:#3a82fd12}
+#opening{pointer-events:none}#opening[hidden]{display:none}
+#skip{pointer-events:auto;position:absolute;bottom:2%;left:50%;transform:translateX(-50%);font:11px monospace;letter-spacing:.18em;padding:12px 17px;background:#eef0f5dd}#skip:hover{background:#161c26;color:white}
+dialog{margin:0 0 0 auto;width:min(625px,100vw);max-width:100vw;height:100%;max-height:none;border:0;color:inherit;background:linear-gradient(132deg,#fcfdff,#edf0f6);box-shadow:-14px 0 70px #1d244024;padding:clamp(24px,5vw,64px);overscroll-behavior:contain}
+dialog::backdrop{background:#10152338;backdrop-filter:blur(6px)}
+dialog:before{content:'';position:absolute;top:0;left:0;width:100%;height:4px;background:linear-gradient(90deg,#1238ff 40%,#00d9ff 40% 53%,#fb3281 53% 63%,#171920 63%)}
+header,footer{display:flex;justify-content:space-between;align-items:center}header{font:12px monospace;letter-spacing:.15em}#close{font:28px sans-serif;width:44px;height:44px;border:1px solid #191c25}dialog button:hover,dialog button:active{background:#171a20;color:white}
+h2{font-size:clamp(42px,6vw,78px);letter-spacing:.05em;line-height:1.2;margin:5vh 0 1vh}
+#code{font:12px monospace;color:#2248ae;letter-spacing:.2em}
+#list{margin:5vh 0;border-top:2px solid}article{border-bottom:1px solid #c7cbd3;padding:17px 0;display:grid;grid-template-columns:40px 1fr}article b{color:#1648d3;font:13px monospace;padding-top:6px}article strong{font-size:20px;letter-spacing:.06em}article p{line-height:1.9;margin:8px 0;color:#444c58}
+footer button{font-weight:600;border:1px solid;padding:12px 16px}
+#hint{position:fixed;bottom:14%;left:50%;transform:translateX(-50%);padding:10px 18px;background:#151820;color:white;font-size:13px;pointer-events:none;opacity:0;transition:opacity .2s}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<canvas aria-hidden="true"></canvas><main aria-label="复写日记设定集"></main>
+<dialog aria-labelledby="name"><header><span>REWRITTEN DIARY　/　摘页</span><button id="close" aria-label="关闭">×</button></header><h2 id="name"></h2><span id="code"></span><section id="list"></section><footer><button id="prev"></button><button id="next"></button></footer></dialog>
+<div id="hint" role="status"></div>
+<div id="opening" hidden><button id="skip">跳过开场　↗</button></div>
+<script src="scene.js?v=16"></script>
+<script>
+const $=s=>document.querySelector(s),canvas=$('canvas'),home=$('main'),panel=$('dialog'),opening=$('#opening'),motion=matchMedia('(prefers-reduced-motion:reduce)')
+const app=diary(canvas,(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h}))
+const names=['世界观','人物','作品','副本'],ids=['world','character','archive','dungeon']
+const pages=[
+[['梦世界','五大空间构成了这份观测记录的索引。'],['梦境管理局 · DMB','从梦境管理局的视角，查阅梦世界的区域与档案。'],['时间管理局','监测文明运行，维护宇宙宏观数据的传输，保障维度安全。']],
+[['夏衍','身高 175 cm。幼年在福利院长大，后由邱春雪收养。领域为「超维空间」。'],['维诺克','曾是梦境管理局的目标，后来成为异端特别行动组组长。'],['许沅安','在失落王国，他是没有神力的王长子。他想成为国王，也想成为勇者。'],['陆谨言','在修道院长大，被当作神父培养。他想过另一种生活，做老师，或是商人。']],
+[['复写日记','无限流、奇幻与现实交织。故事里的人走过一个个世界，面对一个问题——当过去可以被改写，该怎样成为自己？'],['失落王国 · 童年摘页','许沅安为了一场日落走到海边，在礁石间受了伤。陆谨言折返回来，背起了他。走了一会儿，两人才交换名字。'],['番外 · 未完的字条','「没讲完的等我回来，继续。」']],
+[['绿洲制药公司','2021 年，一种药物迅速走红。两年后，繁荣崩塌。五十层大楼里，实验桌上还散落着档案。'],['第六发子弹','西部篇'],['冰河时代','轮船篇'],['失落王国','王国游戏。海岸、修道院与王城，串起了两个人的童年与命运。']]]
+let time=0,last=performance.now(),o={inspect:false,amp:0,hover:-1,focus:-1,x:0,y:0,paused:motion.matches,audio:false},tx=0,ty=0,ac,frame,nowPage=-1,notice,buttons=[],rects=[]
+function tone(f=460,d=.14){
+ if(!o.audio||!ac)return
+ let s=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;s.frequency.value=f;s.frequency.exponentialRampToValueAtTime(f*.65,t+d);a.gain.setValueAtTime(.039,t);a.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(a);a.connect(ac.destination);s.start();s.stop(t+d)
+}
+function tell(v){$('#hint').textContent=v;$('#hint').style.opacity=1;clearTimeout(notice);notice=setTimeout(()=>$('#hint').style.opacity=0,1050)}
+const paper=new URLSearchParams(location.search).get('paper')==='137',extra=paper?1.9:0
+function render(){if(!opening.hidden)$('#skip').style.opacity=String(Math.min(1,Math.max(0,(5.94+extra-time)/.45)));rects=app.draw(opening.hidden?time:Math.max(0,time-4.04-extra),{...o,paper,intro:opening.hidden?10:time})}
+let deadline,resizeFrame
+function tick(t){
+ frame=requestAnimationFrame(tick)
+ const elapsed=Math.max(0,(t-last)/1000),dt=Math.min(.05,elapsed);last=t
+ if(!o.paused&&!panel.open&&!document.hidden){
+ time+=opening.hidden?dt:Math.min(.06,elapsed);o.amp+=(Number(o.inspect)-o.amp)*(1-Math.exp(-dt*5.6));o.x+=(tx-o.x)*(1-Math.exp(-dt*5));o.y+=(ty-o.y)*(1-Math.exp(-dt*5))
+ if(time>=6+extra&&!opening.hidden){opening.hidden=true;time-=4.04+extra;home.inert=false};render()
+ }
+}
+function resize(){
+ if(!innerWidth||!innerHeight)return
+ app.resize(innerWidth,innerHeight,Math.min(devicePixelRatio||1,2,2600/innerWidth));render()
+ buttons.forEach((el,i)=>{let r=rects[i];el.hidden=!r;if(r)Object.assign(el.style,{left:r.a+'px',top:r.b+'px',width:r.w+'px',height:r.h+'px'})})
+}
+let leaving
+function show(i){
+ if(leaving){leaving.cancel();leaving=null}
+ if(i<0){nowPage=-1;o.hover=-1;render()
+ if(panel.open&&!o.paused){
+  leaving=panel.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX(5%)'}],{duration:290,easing:'cubic-bezier(.4,0,.35,1)'})
+  leaving.onfinish=()=>{panel.close();leaving=null}
+ }else if(panel.open)panel.close()
+ return}
+ nowPage=i;$('#name').textContent=names[i];$('#code').textContent='0'+(i+1)+'  /  '+ids[i].toUpperCase()
+ $('#list').innerHTML=pages[i].map(([n,d],j)=>'<article><b>0'+(j+1)+'</b><div><strong>'+n+'</strong><p>'+d+'</p></div></article>').join('')
+ $('#prev').textContent='← '+names[(i+3)%4];$('#next').textContent=names[(i+1)%4]+' →'
+ let first=!panel.open;if(first)panel.showModal();panel.scrollTop=0
+ if(!o.paused){
+ panel.getAnimations().forEach(a=>a.cancel())
+ const timing={duration:540,easing:'cubic-bezier(.18,.72,.2,1)'}
+ if(first)panel.animate([{opacity:0,transform:'translateX(8%)'},{opacity:1,transform:'none'}],timing)
+ for(const el of panel.querySelectorAll('h2,header'))el.animate([{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],timing)
+ panel.querySelectorAll('article').forEach((v,j)=>v.animate([{opacity:0,transform:'translateY(18px)'},{opacity:1,transform:'none'}],{...timing,delay:55+42*j,fill:'backwards'}))
+ }}
+function go(i){if(!opening.hidden)skip();tone(330+i*60);history[panel.open?'replaceState':'pushState']({read:true},'','#'+ids[i]);show(i)}
+function closePage(){tone(305);if(history.state?.read)history.back();else{history.replaceState(null,'',location.pathname+location.search);show(-1)}}
+$('#prev').onclick=()=>go((nowPage+3)%4);$('#next').onclick=()=>go((nowPage+1)%4);$('#close').onclick=closePage
+panel.oncancel=e=>{e.preventDefault();closePage()};panel.onclick=e=>{if(e.clientX<panel.getBoundingClientRect().left)closePage()}
+window.onpopstate=()=>show(ids.indexOf(location.hash.slice(1)))
+function start(){
+ clearTimeout(deadline)
+ deadline=setTimeout(()=>{if(!opening.hidden)skip()},7100+extra*1000)
+ last=performance.now();time=0;home.inert=true;opening.hidden=false;render()
+}
+function skip(){clearTimeout(deadline);home.inert=false;time=2.21;opening.hidden=true;render()}
+$('#skip').onclick=skip
+function act(i){
+ if(!opening.hidden)skip()
+ if(i<4)return go(i)
+ if(i===4){try{ac??=new AudioContext();ac.resume();o.audio=!o.audio;tell(o.audio?'音效已开启':'音效已关闭')}catch{tell('音频暂不可用')}}
+ if(i===5){o.paused=!o.paused;if(o.paused)o.amp=Number(o.inspect);tell(o.paused?'动效已暂停':'动效已继续')}
+ if(i===6){o.inspect=false;o.amp=0;o.paused=false;start()}
+ if(i===7){o.inspect=!o.inspect;if(o.paused)o.amp=Number(o.inspect)}
+ buttons[7].setAttribute('aria-pressed',String(o.inspect))
+ buttons[4].setAttribute('aria-pressed',String(o.audio));buttons[5].setAttribute('aria-label',o.paused?'继续动效':'暂停动效');tone(600);render()
+}
+buttons=[...names,'界面音效',o.paused?'继续动效':'暂停动效','重播开场','137 · 观察四维投影'].map((n,i)=>{
+ let e=document.createElement('button');e.textContent=n;e.onclick=()=>act(i)
+ e.onpointerenter=()=>{o.hover=i;render()};e.onpointerleave=()=>{o.hover=-1;render()};e.onfocus=()=>{o.focus=e.matches(':focus-visible')?i:-1;render()};e.onblur=()=>{o.focus=-1;render()};home.append(e);return e})
+window.onpointermove=e=>{tx=2*e.clientX/innerWidth-1;ty=2*e.clientY/innerHeight-1}
+window.onresize=()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(resize)};motion.onchange=e=>{o.paused=e.matches;if(o.paused&&!opening.hidden)skip();buttons[5].setAttribute('aria-label',o.paused?'继续动效':'暂停动效')}
+let total=0,stamp=0
+home.onwheel=e=>{if(e.ctrlKey||panel.open)return;if(performance.now()-stamp>210)total=0;stamp=performance.now();total+=e.deltaY;if(total>66){total=0;go(0)}}
+let touch
+home.ontouchstart=e=>{touch=e.touches[0]}
+home.ontouchend=e=>{if(touch&&touch.clientY-e.changedTouches[0].clientY>68){e.preventDefault();go(0)}}
+window.onkeydown=e=>{if(e.repeat)return;if(!opening.hidden){if(['Escape','Enter',' '].includes(e.key)){e.preventDefault();skip()}return}
+if(panel.open){if(e.key==='ArrowRight')go((nowPage+1)%4);if(e.key==='ArrowLeft')go((nowPage+3)%4);return}
+if(e.key==='Escape'&&o.inspect)act(7);if(/^[1-4]$/.test(e.key))act(+e.key-1);if(e.key==='ArrowDown')go(0);if(e.key.toLowerCase()==='m')act(4)}
+time=2.21;resize();let first=ids.indexOf(location.hash.slice(1));if(first>=0)show(first);else if(!o.paused)start();requestAnimationFrame(tick)
+</script></html>
