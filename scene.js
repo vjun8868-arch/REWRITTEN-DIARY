@@ -1,3 +1,29 @@
+// Both archive sequences use the same perspective, winding, pigments and edge light.
+function diaryVoxel(ctx,X,Y,depth,size,yaw,pitch,hot,glint,originX,originY,lens){
+ const ca=Math.cos(yaw),sa=Math.sin(yaw),co=Math.cos(pitch),so=Math.sin(pitch)
+ const v=[]
+ for(let h=0;h<8;h++){
+  const x=h&1?size:-size,y=h&2?size:-size,z=h&4?size:-size
+  const yy=y*co-z*so,zz=y*so+z*co
+  const f=lens/(lens-depth+x*sa-zz*ca)
+  v.push([originX+(X-originX+x*ca+zz*sa)*f,originY+(Y-originY+yy)*f])
+ }
+ const palette=hot?diaryVoxel.ruby:diaryVoxel.graphite
+ for(let i=0;i<6;i++){
+  const face=diaryVoxel.faces[i],a=v[face[0]],b=v[face[1]],c=v[face[2]],e=v[face[3]]
+  if((b[0]-a[0])*(c[1]-a[1])<(c[0]-a[0])*(b[1]-a[1]))continue
+  ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.lineTo(...c);ctx.lineTo(...e)
+  ctx.closePath();ctx.fillStyle=palette[i];ctx.fill()
+  if(glint){
+   ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b)
+   ctx.strokeStyle='#fff9';ctx.lineWidth=.42;ctx.stroke()
+  }
+ }
+ return v
+}
+diaryVoxel.faces=[[4,5,7,6],[1,0,2,3],[0,4,6,2],[5,1,3,7],[0,1,5,4],[6,7,3,2]]
+diaryVoxel.ruby=['#b50012','#72000c','#650815','#f1242c','#ff6760','#530007']
+diaryVoxel.graphite=['#46454b','#262731','#21212b','#787582','#aeabb2','#171821']
 function diary(canvas,make){
 const c=canvas.getContext('2d'),{sin,cos,PI,abs,min,max,pow}=Math,K='#151820',M='#525962',B='#144cff',colors=['#05cbfc','#244dff','#ff169f','#ffd527','#60ffd8'],cl=x=>max(0,min(1,x)),ease=t=>1-(1-cl(t))**4
 let seed=37,r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),pick=a=>a[Math.floor(r()*a.length)]
@@ -87,8 +113,8 @@ function space(t,x,y){
  g.restore()
  }
 }
-function hyper(t,x,y,amp){
- const theta=.073*t+.37+x*.63+y*.26+amp*.71
+function hyper(t,x,y,amp,manual){
+ const theta=Number.isFinite(manual)?manual*PI/180:.073*t+.37+x*.63+y*.26+amp*.71
  const rot=(a,b,q)=>[a*cos(q)-b*sin(q),a*sin(q)+b*cos(q)]
  function project(i,q){
  let u=i&1?1:-1,v=i&2?1:-1,z=i&4?1:-1,w=i&8?1:-1
@@ -135,7 +161,7 @@ function hyper(t,x,y,amp){
  g.globalAlpha=intensity
  rect(a-2.7,b-2.7,5.4,5.4,B)
  g.strokeStyle='#215dff77';g.lineWidth=.8;g.beginPath();g.arc(a,b,7+sin(t*2),0,2*PI);g.stroke()
- txt('P₁₃₇',a+12,b-8,Math.max(S*10,10),'#1843ab',500,'left','monospace')
+ txt('P',a+12,b-8,Math.max(S*10,10),'#1843ab',500,'left','monospace')
  g.restore()
  return theta
 }
@@ -152,7 +178,6 @@ function prepareCover(){
  rect(30,0,3,338,'#171921');rect(33,0,.9,338,'#ffffffca')
  rect(45,44,2,42,'#fafbff')
  txt('日 记',57,55,23,'#fff',600)
- txt('D I A R Y',58,78,10,'#fff',500,'left','monospace')
  for(let i=0;i<40;i++)rect(52+i*1.6,304,r()+.2,11,'#e6e9fa')
  g=old
 }
@@ -218,23 +243,7 @@ function assemble(t,mid,cy,scale,red){
   const hot=c.ruby&&d>.042,large=hot&&c.mag>.955
   const size=(3.02+(large?10:0)*sin(PI*b))*(1-.75*b)
   const X=c.x+c.dx*b,Y=c.y+c.dy*b
-  const a=c.twist*b,e=c.roll*b,ca=cos(a),sa=sin(a),co=cos(e),so=sin(e)
-  const v=[]
-  for(let h=0;h<8;h++){
-   let x=h&1?size:-size,y=h&2?size:-size,z=h&4?size:-size
-   const yy=y*co-z*so,zz=y*so+z*co
-   const f=620/(620-depth+x*sa-zz*ca)
-   v.push([120+(X-120+x*ca+zz*sa)*f,169+(Y-169+yy)*f])
-  }
-  g.globalAlpha=smooth((.53-d)/.24)*smooth((d+.055)/.085)
-  const faces=[[4,5,7,6],[1,0,2,3],[0,4,6,2],[5,1,3,7],[0,1,5,4],[6,7,3,2]]
-  const palette=hot?['#b50012','#72000c','#650815','#f1242c','#ff6760','#530007']:['#46454b','#262731','#21212b','#787582','#aeabb2','#171821']
-  for(let i=0;i<6;i++){
-   const [A,B,C,E]=faces[i].map(j=>v[j])
-   if((B[0]-A[0])*(C[1]-A[1])<(C[0]-A[0])*(B[1]-A[1]))continue
-   path([...A,...B,...C,...E],palette[i])
-   if(large||c.mag>.82)line(...A,...B,'#fff9',.42)
-  }
+  const v=diaryVoxel(g,X,Y,depth,size,c.twist*b,c.roll*b,hot,large||c.mag>.82,120,169,620)
   if(large&&d<.32)txt('0.'+Math.floor(137+c.n*98),v[0][0],v[0][1]-5,6,K,600,'left','monospace')
   if(c.n>.5&&d>.08){
    let x=v[0][0]+c.n*b*34,y=v[0][1]-b*21
@@ -248,16 +257,16 @@ function assemble(t,mid,cy,scale,red){
   return [mid+k*(x*cos(angle)-(y-169)*sin(angle)),cy+k*(x*sin(angle)+(y-169)*cos(angle))]
  }
 }
-function imprint(t){
+function imprint(t,classic=true){
  if(!cover)prepareCover()
  const red='#b9001e',white='#f4f6ff',mid=W*.5,cy=H*.482,
  scale=min(H/530,W/(m?485:1070)),u=min(1.8,max(.83,scale)),p=cl((t-.95)/2.69),
- out=0,progress=String(Math.floor(100*p)).padStart(3,'0')
- g.save();g.globalAlpha=1-out*out*(3-2*out)
+ out=classic?0:glide(t,3.39,.26),progress=String(Math.floor(100*p)).padStart(3,'0')
+ g.save();g.globalAlpha=1
  const bg=g.createLinearGradient(0,H*.2,W*.8,H*.47)
  bg.addColorStop(0,'#a4a6af');bg.addColorStop(.64,'#dbddea');bg.addColorStop(1,'#eff2ff')
  rect(0,0,W,H,bg)
- const alpha=g.globalAlpha
+ g.globalAlpha=1-out
  function label(s,x,y,z=10,color=K,align='left'){txt(s,x,y,z*u,color,600,align,'monospace')}
  const pad=26*u,top=H*.105,foot=H*.864
  function type(s,at,x,y,z=10,color=K,align='left'){
@@ -266,7 +275,7 @@ function imprint(t){
  }
  type('DMB  /  ARCHIVE',.15,pad,top)
  if(t>.39)cross(pad+5,top+20*u,4*u)
- type('C-137  /  XIA YAN',.68,W-pad,top,11,K,'right')
+ type('C-137',.68,W-pad,top,11,K,'right')
  type('DREAM WORLD',.87,pad,foot)
  type('REWRITE   '+progress+'%',1.18,W-pad,foot,11,K,'right')
  rect(pad,foot+15*u,(W-pad*2)*glide(t,.91,.43),.6,'#10142050')
@@ -274,12 +283,13 @@ function imprint(t){
  if(!m&&t>1.45){
   for(let j=0;j<19*glide(t,1.45,.38);j++)rect(W-pad-11*u,H*.18+j*6*u,11*u,3*u,j<19*p?red:'#14172830')
   if(t>1.7)label(progress+'%',W-pad-24*u,H*.18+110*u,12,K,'right')
-  type('DMB   /   FILE  C-137',1.86,mid,foot,10,red,'center')
+  type('PRIVATE DIARY',1.86,mid,foot,10,red,'center')
  }
+ g.globalAlpha=1
  const locate=assemble(t,mid,cy,scale,red)
  const span=min(W*(m?.91:.565),H*1.46),ht=span*(m?.178:.131)
  const fade=1-smooth((t-3.92)/.32)
- const blackout=smooth((t-3.5)/.29)*(1-smooth((t-3.98)/.32))
+ const blackout=classic?smooth((t-3.5)/.29)*(1-smooth((t-3.98)/.32)):0
  if(blackout>0){
   g.save();g.globalAlpha=blackout;rect(0,0,W,H,'#060609');g.restore()
  }
@@ -301,7 +311,7 @@ function imprint(t){
   g.globalAlpha=opacity*ink
   txt('C-137',0,0,z,'#08080f',400,'center','monospace')
   g.globalAlpha=opacity*bold
-  txt('C-137',0,0,z,'#08080f',900,'center','monospace')
+  txt('C-137',0,0,z,'#08080f',400,'center','monospace')
   let a=smooth((t-.93)/.21),b=smooth((t-1.16)/.34)
   g.globalAlpha=1-b
   for(let side of [-1,1]){
@@ -314,17 +324,25 @@ function imprint(t){
   g.strokeStyle='#12141c';g.lineWidth=weight;g.strokeRect(x,y,w,h)
  }
  if(!m){
-  g.save();g.globalAlpha=smooth((t-2.44)/.28)*fade
+  g.save();g.globalAlpha=smooth((t-2.44)/.28)*fade*(1-out)
   let [x,y]=locate(68),w=52*scale
   trace(x,y,w,w,t-2.49,K)
-  type('C-137',2.7,x+w+7*u,y+4*u,10,blackout>.5?white:K)
+  type('DIARY',2.7,x+w+7*u,y+4*u,10,blackout>.5?white:K)
   type('FILE  [ 01 ]',2.81,x+w+7*u,y+17*u,9,red)
   if(t>2.83)line(W*.779+8*u,H*.735,W*.779+8*u,H*(.735-.131*glide(t,2.83,.19)),red,.8)
   if(t>2.94)rect(W*.779,H*.735,17*u,17*u,red)
   g.restore()
  }
  g.save();g.translate(mid,cy)
- if(t>3.06&&t<4.55){
+ if(!classic&&t>3.06){
+  const print=glide(t,3.06,.21),end=glide(t,3.39,.26)
+  g.globalAlpha=1-end
+  const w=span*print*(1-end),h=ht*.74*(1-end)
+  g.beginPath();g.rect(-w/2,-h/2,w,h);g.clip()
+  rect(-span/2,-ht,span,2*ht,'#0c0e13')
+  txt('REWRITTEN DIARY',0,0,span*.069,'#f4f6ff',700,'center','monospace')
+  rect(w/2-6*u,-h/2,6*u,h,red)
+ }else if(t>3.06&&t<4.55){
   const a=smooth((t-3.06)/.26),b=smooth((t-3.3)/.17),flip=smooth((t-4.02)/.13)
   const write=glide(t,3.44,.55),exit=glide(t,4.26,.29)
   const w=span*a+(W-span)*exit,h=ht*(.15+.85*a)*(1-exit)+exit*1.5
@@ -435,33 +453,50 @@ function register(t,j,amp){
  g.restore()
 }
 let leaf
-function inkPage(){
- const ctx=g
- leaf=layer(720,640,1.6)
- seed=870
- const tint=g.createLinearGradient(0,0,680,380)
- ;['#c2c3ce','#eeeef4','#ffffff','#d5d4df'].forEach((v,i)=>tint.addColorStop(i/3,v))
- rect(0,0,720,640,tint)
- for(let i=0;i<3600;i++)rect(r()*720,r()*640,1+9*r(),.56,pick(['#060d2311','#fff8','#9d79880d']))
- for(let i=0;i<24;i++)line(19,84+i*23,705,84+i*23,'#20263924')
- const type=(s,x,y,size=13,color=K)=>txt(s,x,y,size,color,500,'left','monospace')
- type('DIARY  //  No.',68,60,21);type('137',246,60,21,'#ad0015')
- type('DATE     20XX.08.23',68,115);type('SUBJECT  Record',68,138);type('NOTE     ',68,161)
- for(let row=0;row<10;row++){
-  let x=61+r()*30,y=221+row*40
-  const n=31+Math.floor(24*r())
-  for(let i=0;i<n;i++){
-   const w=r()*10+3,h=4+r()**3*22,dy=sin(i*.5)*1.6
-   g.beginPath();g.moveTo(x,y+dy)
-   g.bezierCurveTo(x+w*.5,y-1,x+w+h*.64,y-h,x+w*.6,y-h*.63)
-   g.bezierCurveTo(x+w*.15,y-h*.3,x-3,y+5,x+w,y+dy-r()*4)
-   if(r()<.11)g.bezierCurveTo(x+w-17,y+28,x+w-18,y+8,x+w*2,y-2)
-   g.lineWidth=.35+r()*.9;g.strokeStyle=pick(['#202332b0','#11152484','#25293750']);g.stroke()
-   x+=w+(r()<.22?13:0)
+const pen='"DiaryPen","KaiTi","STKaiti","Kaiti SC",serif'
+function journalPage(day){
+ const old=g, page=layer(462,660,2)
+ rect(0,0,462,660,'#eeeae2')
+ seed=97+day
+ for(let i=0;i<4000;i++)rect(r()*462,r()*660,r()*3+.4,.5,'#66544511')
+ for(let y=108;y<620;y+=33)line(24,y,437,y,'#797d8725',.8)
+ txt(day===1?'八月二十三日　星期日　雨':'八月二十四日　星期一　晴',34,69,22,'#53514e',400,'left',pen)
+ const rows=day===1?[
+  '　　回来时雨还没停。钥匙放在桌上，',
+  '底下这张纸湿了一小块。拿袖口按了',
+  '一下，水印倒比原来更大了。',
+  '　　我把本子翻过来，背面也有字。',
+  '凑到灯底下才看清，是昨天的笔痕。',
+  '原来那几行写得这么用力。',
+  '　　窗台又开始滴水。我拿杯子去接，',
+  '回来忘了刚才想写什么。笔握了半天，',
+  '最后只在这里留下一个墨点。',
+  '　　纸还潮着。今晚先摊着吧。'
+ ]:[
+  '　　早上把本子摊在窗边。昨晚那圈',
+  '水印干了，纸边稍微有点卷。',
+  '　　阳光斜过来的时候，昨天看不清的',
+  '那几笔忽然都浮起来了。我找了支铅笔，',
+  '用笔尖的侧面，沿着凹痕轻轻涂过去。',
+  '　　认出来的时候有点好笑。这两个字，',
+  '我明明闭着眼睛也写得出来。',
+  '　　杯子还在窗台上。我把水倒掉，',
+  '拿它压住翘起来的纸角。等吃完早饭',
+  '再来看，应该就平了。'
+ ]
+ rows.forEach((row,i)=>{
+  const baseline=133+i*33, size=19+r()*1.3
+  let x=32+r()*3
+  for(const ch of row){
+   g.save();g.translate(x,baseline+sin(x*.026+i)*1.25+r()*.7)
+   g.rotate((r()-.53)*.065)
+   txt(ch,0,0,size,'rgba(53,48,46,'+(.63+r()*.18)+')',400,'left',pen)
+   g.restore();x+=size*(.94+r()*.045)
   }
- }
- g=ctx
+ })
+ g=old;return page
 }
+function inkPage(){leaf=journalPage(1)}
 function manuscript(age,px,py){
  if(!leaf)inkPage()
  const red='#a40015',fade=1-glide(age,1.99,.46),open=glide(age,0,.45)
@@ -548,7 +583,219 @@ function manuscript(age,px,py){
  g.restore()
 }
 
+// Coordinates are book units. The cover is rigid; each page is a ruled
+// surface whose tangents are integrated along the width to preserve length.
+let homePage,liner,second,verso
+// Freeze completed ink layers once instead of sampling a live canvas for each strip.
+const textures=new WeakMap()
+function texture(layer){
+ if(!textures.has(layer)){
+  textures.set(layer,layer)
+  if(typeof createImageBitmap==='function'){
+   createImageBitmap(layer).then(bitmap=>textures.set(layer,bitmap)).catch(()=>{})
+  }
+ }
+ return textures.get(layer)
+}
+function openDiary(t,R){
+ if(!cover)prepareCover()
+ if(!leaf)inkPage()
+ if(!liner){
+  const old=g
+  liner=layer(240,338,3)
+  rect(0,0,240,338,'#181b24');rect(4,4,232,330,'#ced0d9')
+  rect(7,7,226,324,'#e4e5ec')
+  seed=912
+  for(let i=0;i<2900;i++)rect(8+224*r(),8+321*r(),.42+r()*3,.28,'#23294415')
+  txt('夏衍',122,174,31,K,400,'center',pen)
+  g=old
+ }
+ if(!second)second=journalPage(2)
+ if(!verso){
+  const old=g
+  verso=layer(462,660,2)
+  rect(0,0,462,660,'#ede9e1')
+  seed=314
+  for(let i=0;i<4000;i++)rect(r()*462,r()*660,r()*3+.4,.5,'#66544511')
+  for(let y=108;y<620;y+=33)line(24,y,437,y,'#797d8725',.8)
+  g=old
+ }
+ const frontCover=texture(cover),insideCover=texture(liner),firstPage=texture(leaf),nextPage=texture(second),backPage=texture(verso)
+ const open=R?cl(R.pos):glide(t,3.69,1.04),push=glide(t,4.52,1.39),settle=R?R.settle:glide(t,3.65,1.17)
+ const initial=1.1*min(H/530,W/(m?485:1070))
+ const spread=R?min(W/(345+209*open),H/495):min(W/565,H/448)
+ const start=initial+(spread-initial)*settle
+ const end=max(W/204,H/286),k=start*Math.pow(end/start,push)
+ const tilt=(-.2+.128*settle)*(1-push),aspect=.98+.02*settle
+ const pivot=120*(1-open)+120*push
+ const base=H*(.482+.018*push)
+ if(R)R.box={x:W/2,y:base,p:pivot,k,a:tilt}
+ const lx=-.51*cos(tilt)-.37*sin(tilt),ly=.51*sin(tilt)-.37*cos(tilt)
+ const ln=Math.hypot(lx,ly,1)
+ const bg=g.createLinearGradient(0,H*.2,W*.8,H*.47)
+ bg.addColorStop(0,'#a4a6af');bg.addColorStop(.64,'#dbddea');bg.addColorStop(1,'#eff2ff')
+ rect(0,0,W,H,bg)
+ g.save();g.translate(W/2,base);g.rotate(tilt);g.scale(k*aspect,k);g.translate(-pivot,0)
+ const gradient=(x,w,colors)=>{
+  const ramp=g.createLinearGradient(x,0,x+w,0)
+  colors.forEach((v,j)=>ramp.addColorStop(j/(colors.length-1),v));return ramp
+ }
+ const gutter=(x,w,opacity)=>{
+  g.save();g.globalAlpha=opacity
+  rect(x,-165,w,330,gradient(x,w,['#111629cd','#28273362','#00000000']))
+  g.restore()
+ }
+ // Cast the rigid cover onto the desk before drawing the page block.
+ // Each sample shares the spine and uses the height of the lifted free edge.
+ const theta=PI*open,edgeX=240*cos(theta),edgeZ=240*sin(theta)
+ g.save()
+ for(let i=0;i<24;i++){
+  const radius=.18*Math.sqrt((i+.5)/24),az=i*2.39996
+  const dx=lx+radius*cos(az),dy=ly+radius*sin(az)
+  const sx=-8*dx,sy=-8*dy,ex=edgeX-(edgeZ+8)*dx,ey=-(edgeZ+8)*dy
+  path([sx,sy-169,ex,ey-169,ex,ey+169,sx,sy+169],'rgba(21,23,36,.025)')
+ }
+ g.shadowBlur=12*k*D;g.shadowColor='#171a2780'
+ g.shadowOffsetX=-lx*11*k*D;g.shadowOffsetY=-ly*11*k*D
+ rect(-4,-167,241,335,'#252731')
+ g.restore()
+ rect(-6,-169,246,338,'#16171e');rect(-4,-169,1.6,338,'#77767c')
+ for(let i=6;i>0;i--)rect(1,-165+i,230+i,329,i%2?'#c3c6ce':'#868996')
+ path([185,157,195,157,195,187,190,182,185,187],'#970015')
+ rect(0,-165,231,329,'#e8eaf1')
+ // The live home canvas is printed into the right page at its final aspect.
+ const z=(1-push)*min(212/W,302/H)+push/end
+ const pw=W*z,ph=H*z
+ g.save();g.beginPath();g.rect(0,-165,231,329);g.clip()
+ g.drawImage(homePage,120-pw/2,-ph/2,pw,ph)
+ g.globalAlpha=1-smooth((push-.12)/.74)
+ txt('REWRITTEN DIARY',19,-147,5,K,600,'left','monospace')
+ line(18,-139,215,-139,'#252b414a',.4)
+ txt('01',216,148,7,K,600,'right','monospace')
+ line(18,145,60,145,'#a9001c',.75)
+ g.restore()
+ gutter(0,32,1-glide(push,.67,.31))
+ // Integrate a curved sheet in perspective and map its texture in narrow strips.
+ function sheet(progress,board,num){
+  const arc=sin(progress*PI),width=board?240:231,half=board?169:165
+  const count=board?30:48,step=width/count,reverse=progress>.5
+  const paperTex=num===2?nextPage:firstPage, image=board?(reverse?insideCover:frontCover):(reverse?backPage:paperTex)
+  let x=0,z=0
+  function vertex(){
+   const p=950/(950-z)
+   return [(x-.098*z)*p,(-half-.093*z)*p,2*half*p]
+  }
+  if(R&&(progress===0||progress===1)){
+   const l=reverse?-width:0
+   g.drawImage(image,l,-half,width,2*half)
+   if(board&&!reverse){
+    g.save();g.globalAlpha=.14*R.settle
+    rect(l,-half,width,2*half,gradient(0,width,['#dae1ff','#ffffff11','#07091a']))
+    g.restore()
+   }
+   if(!board||reverse)gutter(0,reverse?-24:24,.69)
+   return
+  }
+  if(progress===0||progress===1){
+   const l=reverse?-width:0
+   g.drawImage(image,l,-half,width,2*half)
+   if(!board){g.save();g.globalAlpha=.18;rect(l,-half,width,2*half,'#fff');g.restore()}
+   return
+  }
+  let a=vertex()
+  const strips=[],ridge=[[0,0]]
+  for(let j=0;j<count;j++){
+   const u=(j+.5)/count,angle=PI*progress+(board?0:arc*(.66-1.22*u+.075*num))
+   x+=cos(angle)*step;z+=sin(angle)*step
+   ridge.push([x,z]);let b=vertex()
+   strips.push([a,b,j,angle]);a=b
+  }
+  g.save()
+  if(R){
+   // Project the deformed sheet onto the desk/page plane for each area-light sample.
+   // Projected height thickens the penumbra towards the free edge.
+   const samples=18
+   g.globalAlpha=(1-Math.pow(1-(board?.019:.014),43/samples))*smooth(arc/.12)
+   for(let h=0;h<samples;h++){
+    const radius=.155*Math.sqrt(h/samples),az=h*2.39996
+    const dx=lx+radius*cos(az),dy=ly+radius*sin(az)
+    const outline=[]
+    for(let j=0;j<=count;j+=board?count:3){const [xx,zz]=ridge[j];outline.push(xx-zz*dx,-half-zz*dy)}
+    for(let j=count;j>=0;j-=board?count:3){const [xx,zz]=ridge[j];outline.push(xx-zz*dx,half-zz*dy)}
+    path(outline,'#161a2f')
+   }
+   gutter(0,32,.54*arc);gutter(0,-26,.48*arc)
+  }else{
+  let extent=x*.91+.12*z
+  g.globalAlpha=arc*.38
+  rect(min(extent,0),-165,abs(extent)+1,330,'#151929')
+  if(abs(extent)>1)gutter(extent,extent>0?60:-60,arc*.39)
+  }
+  g.restore()
+  // On the back of a leaf the leading edge may occlude the curl.
+  strips.sort((a,b)=>a[0][2]-b[0][2])
+  for(let [p,q,j,angle] of strips){
+   const w=q[0]-p[0],backface=w<0
+   if(abs(w)<.016)continue
+   const tex=board?(backface?insideCover:frontCover):(backface?backPage:paperTex)
+   let tw=tex.width/count,sx=backface?(count-1-j)*tw:j*tw
+   const left=backface?q:p,right=backface?p:q
+   const dw=abs(w)+min(.63/k,abs(w)*.66)
+   g.save();g.transform(dw,right[1]-left[1],0,(p[2]+q[2])*.5,left[0],left[1])
+   g.drawImage(tex,sx,0,tw,tex.height,0,0,1,1)
+   if(R){
+    // Local normal, viewer and normalized light / view half vector.
+    const sign=backface?-1:1,nx=-sign*sin(angle),nz=sign*cos(angle)
+    const [xx,zz]=ridge[j],vx=93-xx,vz=950-zz
+    const vn=Math.hypot(vx,88,vz),hx=lx/ln+vx/vn,hz=1/ln+vz/vn
+    const diffuse=max(0,(nx*lx+nz)/ln)
+    const shine=pow(cl((nx*hx+nz*hz)/Math.hypot(hx,ly/ln+88/vn,hz)),board?54:25)
+    const weight=smooth(arc/.19)
+    if(board&&!backface){
+     g.globalAlpha=(1-weight)*.14*(1-j/count)
+     rect(0,0,1,1,'#dae1ff')
+    }
+    g.globalAlpha=weight*cl((.86-diffuse)*(board?.56:.43))
+    rect(0,0,1,1,'#10152b')
+    g.globalAlpha=weight*(board?.32:.24)*shine
+    rect(0,0,1,1,'#fffdf7')
+    g.restore();continue
+   }
+   const shade=arc*(board?.29:.10+.26*(1-abs(cos(angle))))
+   g.globalAlpha=shade
+   rect(0,0,1,1,backface?'#24273d':'#070918')
+   g.globalAlpha=arc*(board?.19:.42)*Math.exp(-(((j/count-.76+progress*.56)/.18)**2))
+   rect(0,0,1,1,'#fff')
+   g.restore()
+  }
+  if(board){line(a[0],a[1],a[0],a[1]+a[2],'#181a24',2.2*arc)}
+ }
+ if(push<.999){
+  let leaves=R?[open,cl(R.pos-1),cl(R.pos-2)]:[open,glide(t,3.91,1.01),glide(t,4.065,1.04)]
+  if(R){
+   for(let i=0;i<3;i++)if(leaves[i]===1)sheet(1,i===0,i)
+   for(let i=2;i>=0;i--)if(leaves[i]===0)sheet(0,i===0,i)
+   for(let i=0;i<3;i++)if(leaves[i]>0&&leaves[i]<1)sheet(leaves[i],i===0,i)
+  }else{
+   for(let i=0;i<3;i++)if(leaves[i]>=.5)sheet(leaves[i],i===0,i)
+   for(let i=2;i>=0;i--)if(leaves[i]<.5)sheet(leaves[i],i===0,i)
+  }
+  if(!R&&open>.95)gutter(0,-27,glide(open,.95,.05)*.76)
+ }
+ g.restore()
+}
+
 function draw(t,o={}){
+const turning=!o.paper&&o.intro>=3.65&&o.intro<5.91
+if(!o.paper&&o.intro<3.65&&buttons.length===8){
+ g=c;g.setTransform(D,0,0,D,0,0);imprint(o.intro,false);return buttons
+}
+if(turning&&o.reader&&o.reader.pos<2.95&&homePage&&homePage.width===canvas.width&&homePage.height===canvas.height&&buttons.length===8){
+ g=c;g.setTransform(D,0,0,D,0,0);openDiary(o.intro,o.reader);return buttons
+}
+if(turning&&(!homePage||homePage.width!==canvas.width||homePage.height!==canvas.height))
+ homePage=make(canvas.width,canvas.height)
+
 if(o.paper&&o.intro>=4.52&&o.intro<6.49&&buttons.length===8){
  g=c;g.setTransform(D,0,0,D,0,0)
  const age=o.intro-4.52
@@ -559,17 +806,29 @@ if(o.paper&&o.intro>=4.52&&o.intro<6.49&&buttons.length===8){
  }else manuscript(age,o.x,o.y)
  return buttons
 }
-if(o.intro<4.53&&buttons.length===8){g=c;g.setTransform(D,0,0,D,0,0);imprint(o.intro);return buttons}
+if(o.paper&&o.intro<4.53&&buttons.length===8){g=c;g.setTransform(D,0,0,D,0,0);imprint(o.intro);return buttons}
 let {x=0,y=0,hover=-1,focus=-1,audio=false,paused=false}=o
 let k=m?1:min(2.35,max(.96,S)),pad=m?21:W*.027
-g=c;g.setTransform(D,0,0,D,0,0);g.drawImage(back,0,0,W,H);buttons=[];space(t,x,y);const amp=o.amp||0,theta=hyper(t,x,y,amp)
-function button(a,b,w,h){buttons.push({a,b,w,h});if(focus===buttons.length-1){g.strokeStyle=B;g.lineWidth=2;g.strokeRect(a,b,w,h)}}
-g.save();g.translate(X+x*6,Y+y*5);g.scale(S,S);g.translate(-509,-296)
+g=turning?homePage.getContext("2d"):c;g.setTransform(D,0,0,D,0,0);g.drawImage(back,0,0,W,H);buttons=[];space(t,x,y);const amp=o.amp||0,theta=hyper(t,x,y,amp,o.inspect?o.angle:null)
+function button(a,b,w,h){buttons.push({a,b,w,h});if(buttons.length>4&&focus===buttons.length-1){g.strokeStyle=B;g.lineWidth=2;g.strokeRect(a,b,w,h)}}
+// Carry the actual title plate and its flying pigments into the diary plane.
+const bridge=o.bridge||0,bank=smooth(bridge),carry=smooth((bridge-.12)/.86)
+const scale=S*(1-.17*bank)
+g.save()
+g.translate(X+x*6+bank*(W*.48-X),Y+y*5+bank*(H*.47-Y))
+g.transform(1,-.255*bank,.36*bank,1-.13*bank,0,0)
+g.scale(scale,scale);g.translate(-509,-296)
 for(let [a,b,d,f,s,col,j] of shards){
  let phase=(t*(.066+.056*j)+b)%1,angle=f+t*(.24+j*.51),v=sin(angle),u=cos(angle),flight=1-(1-glide(t,.71+j*.23,.98))**2,radius=(80+phase*188+d*34)*(.36+.64*flight)
  let px=507+cos(a)*radius*1.22+x*(d-.5)*41,py=297+sin(a)*radius*.87+phase*phase*21+y*d*23
  let z=1/(.87+phase*.48-.15*v),size=s*z*(1+1.6*d*(1-flight))
  g.globalAlpha=(1-.92*amp)*glide(t,.77+j*.24,.49)*smooth(phase*6)*smooth((1-phase)*6)*(.68+d*.32)
+ if(carry){
+  const stream=carry*(.74+.26*j)
+  px+=(745+cos(a)*58-px)*stream
+  py+=(290+sin(a)*210-py)*stream
+  g.globalAlpha*=1-carry*.55
+ }
  g.save();g.translate(px,py);g.rotate(a+angle*.38+(1-flight)*1.6);g.scale(size,size)
  let h=.09+.41*abs(v)
  path([-1,0,.62,-h,1.18,.22,.12,h*.62],col)
@@ -578,7 +837,7 @@ for(let [a,b,d,f,s,col,j] of shards){
  line(-1,0,.62,-h,'#ffffffaf',.055);g.restore()
 }
 g.globalAlpha=1
-for(let j=0;j<4;j++)register(t,j,amp)
+for(let j=0;j<4;j++)register(t,j,amp+(1-amp)*smooth((bridge-.32-.055*j)/.61))
 const speck=(1-.96*amp)*smooth((t-1.16)/.82)
 seed=357
 for(let i=0;i<680&&dots.length;i++){
@@ -647,7 +906,7 @@ let bx=m?W/2:R,by=m?H*.63:H*.724,w=m?146:135*k,align=m?'center':'right'
 button(m?bx-w/2:bx-w,by-21,w+(!m?5:0),44)
 g.save();g.globalAlpha=glide(t,1.44,.49)
 let ink=hover===7||focus===7||amp>.5?B:K
-txt((o.inspect?'−  ':'＋  ')+'137  /  Rₓw(θ)',bx,by-5,Math.max(11,10*k),ink,600,align,'monospace')
+txt((o.inspect?'−  ':'＋  ')+'观察结构',bx,by-5,Math.max(11,10*k),ink,600,align,'monospace')
 txt('θ = '+(((theta*180/PI)%360+360)%360).toFixed(2)+'°',bx,by+11*k,Math.max(9,8.4*k),M,500,align,'monospace')
 if(!m||amp>.01){
  g.globalAlpha*=m?amp:.55+.45*amp
@@ -656,9 +915,11 @@ if(!m||amp>.01){
  txt('w′ = x sin θ + w cos θ',left,mid+z*1.65,z,'#223754',500,side,'monospace')
 }
 g.restore()
-if(o.paper&&o.intro>=4.52&&o.intro<7)manuscript(o.intro-4.52,x,y)
+if(turning){g=c;g.setTransform(D,0,0,D,0,0);openDiary(o.intro,o.reader)}
+else if(!o.paper){homePage=null;if(o.intro<3.65)imprint(o.intro,false)}
+else if(o.paper&&o.intro>=4.52&&o.intro<7)manuscript(o.intro-4.52,x,y)
 else if(o.intro<4.53)imprint(o.intro)
 else if(o.intro<5.46)press(o.intro);else {veil=null}
 return buttons
 }
-return {resize,draw}}
+return {refreshInk(){cover=leaf=second=liner=verso=null},resize,draw,page(age){g=c;g.setTransform(D,0,0,D,0,0);manuscript(age,0,0)}}}
